@@ -1,28 +1,37 @@
 from socket import *
 import os
 
-serverName = "192.168.56.101"
 serverPort = 12000
+serverSocket = socket(AF_INET, SOCK_STREAM)
+serverSocket.bind(('', serverPort))
+serverSocket.listen(5)
 
-clientSocket = socket(AF_INET, SOCK_STREAM)
-clientSocket.connect((serverName, serverPort))
+UPLOAD_DIR = "/cloud/uploads"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-filepath = input("Enter file path: ")
+print("The server is ready to receive")
 
-filename = os.path.basename(filepath)
-filesize = os.path.getsize(filepath)
+while True:
+    connectionSocket, addr = serverSocket.accept()
+    print("Connected from", addr)
 
-command = f"UPLOAD {filename} {filesize}"
-clientSocket.send(command.encode())
+    command = connectionSocket.recv(1024).decode()
 
-with open(filepath, "rb") as f:
-    while True:
-        data = f.read(1024)
-        if not data:
-            break
-        clientSocket.send(data)
+    if command.startswith("UPLOAD"):
+        parts = command.split()
+        filename = parts[1]
+        filesize = int(parts[2])
 
-response = clientSocket.recv(1024)
-print("Server:", response.decode())
+        filepath = os.path.join(UPLOAD_DIR, filename)
 
-clientSocket.close()
+        with open(filepath, "wb") as f:
+            remaining = filesize
+            while remaining > 0:
+                data = connectionSocket.recv(1024)
+                f.write(data)
+                remaining -= len(data)
+
+        print(f"File {filename} uploaded successfully")
+        connectionSocket.send(b"UPLOAD SUCCESS")
+
+    connectionSocket.close()
